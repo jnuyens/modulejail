@@ -326,6 +326,11 @@ usage() {
     printf '                    Built-in baseline profile (default: conservative)\n'
     printf '  -o, --output PATH Output path for the generated blacklist file\n'
     printf '                    (default: /etc/modprobe.d/modulejail-blacklist.conf)\n'
+    printf '  -o -              Write the blacklist to stdout and touch no files.\n'
+    printf '                    For piping into a configuration management system\n'
+    printf '                    that does its own atomic write. Redirecting it\n'
+    printf '                    straight into a modprobe.d file is refused: see\n'
+    printf '                    modulejail(8).\n'
     printf '  --whitelist-file PATH\n'
     printf '                    Append module names from PATH to the keep-set.\n'
     printf '                    One module per line; '\''#'\'' starts a comment.\n'
@@ -1452,10 +1457,74 @@ if [ "$ON_NIXOS" -eq 1 ] && [ "$output" = "/etc/modprobe.d/modulejail-blacklist.
     output=/etc/nixos/modulejail-blacklist.nix
 fi
 
+# --- Stdout mode (-o -) ---
+# `-o -` renders the blacklist on stdout and writes nothing to disk (gh #34).
+# It exists for configuration-management systems that want to own the file
+# themselves. Everything that normally prints to stdout during a generation
+# run (the summary, the --output-format machine summary, the composed hook
+# installer's progress lines) is rerouted to stderr while this is active, so
+# stdout carries the blacklist and nothing else. The update-check notices
+# were already supposed to be on stderr and are now unconditionally so.
+#
+# This mode deliberately does NOT reuse the atomic write path: there is no
+# temp file and no rename, because there is no file. That is exactly why
+# redirecting it into /etc/modprobe.d is unsafe: the shell truncates the
+# target before this process starts. That shape is refused outright by the
+# guard below and documented in modulejail(8).
+STDOUT_MODE=0
+if [ "$output" = "-" ]; then
+    STDOUT_MODE=1
+fi
+
+# --- Pre-flight: refuse `-o -` redirected straight into modprobe.d ---
+# This is the one shape `-o -` must not be used in, and it is the shape that
+# looks most like `-o PATH`:
+#
+#     modulejail -o - > /etc/modprobe.d/modulejail-blacklist.conf
+#
+# The shell opens that target with O_TRUNC before this process starts, so for
+# the whole run modprobe reads an empty policy and modules that should be
+# blocked will load. A run that fails partway leaves the file truncated and
+# the host unprotected until the next successful run, and the resulting file
+# takes its mode from the umask instead of the enforced 0644. `-o PATH`
+# writes a temp file in the target directory and renames it in one operation,
+# so it has none of those properties.
+#
+# The truncation has already happened by the time this check runs and cannot
+# be undone. The point is not to close the window: it is to turn a silent,
+# recurring race into an immediate error that names the flag to use instead.
+#
+# Deliberately narrow. Only a regular file whose resolved path has a
+# modprobe.d component is refused; pipes, terminals, /dev/null and staging
+# files anywhere else are the supported uses and are left alone. There is no
+# --force override, because -o PATH already does this safely.
+#
+# Fails open if /proc or readlink is unavailable. This is a usability guard,
+# not a security boundary, and the unsafe invocation is the operator's own
+# either way. NOTE: readlink runs in its own process, so /dev/stdout (a
+# symlink to /proc/self/fd/1) would resolve to the command substitution's
+# pipe rather than to our target. The shell's own PID is required here.
+if [ "$STDOUT_MODE" -eq 1 ] && [ -f /dev/stdout ]; then
+    _stdout_path=$(readlink -f "/proc/$$/fd/1" 2>/dev/null) || _stdout_path=''
+    case "$_stdout_path" in
+        */modprobe.d/*)
+            printf 'modulejail: error: -o - is redirected into %s\n' "$_stdout_path" >&2
+            printf 'modulejail: error: the shell truncated that file before modulejail started, so modprobe is reading an empty policy right now\n' >&2
+            printf 'modulejail: error: use -o %s instead; it writes a temp file and renames it into place atomically\n' "$_stdout_path" >&2
+            exit $EX_CANTCREAT
+            ;;
+    esac
+    unset _stdout_path
+fi
+
 # --- Validate output path extension matches mode ---
 # Writing Nix syntax to a .conf file (or modprobe.d lines to a .nix file)
-# results in a broken-but-silent configuration.
-if [ "$ON_NIXOS" -eq 1 ]; then
+# results in a broken-but-silent configuration. Stdout mode has no path and
+# therefore no extension to validate; the renderer still picks the NixOS or
+# modprobe.d form from $ON_NIXOS as usual.
+if [ "$STDOUT_MODE" -eq 1 ]; then
+    :
+elif [ "$ON_NIXOS" -eq 1 ]; then
     case "$output" in
         *.conf) printf 'modulejail: error: NixOS mode but output path ends in .conf; use .nix extension\n' >&2; exit $EX_USAGE ;;
     esac
@@ -1473,9 +1542,13 @@ fi
 # `modulejail --dry-run` against the default /etc/modprobe.d path to see the
 # would-be blacklist (gh #28: the DRY_RUN guard on the writability gate was
 # dropped in the #25 revert of #24, leaving the comment but not the code).
+# -o - is skipped for the same reason: it never writes to a path, so there is
+# no directory to be writable, no symlink to follow and no file to clobber.
 # target_dir is assigned unconditionally because the real write path uses it.
+# Under -o - it evaluates to "." and is never read, since the write branch
+# that consumes it is not taken.
 target_dir=$(dirname "$output")
-if [ "$DRY_RUN" -eq 0 ]; then
+if [ "$DRY_RUN" -eq 0 ] && [ "$STDOUT_MODE" -eq 0 ]; then
     # Reject $output that is (or could become) a directory. Without this,
     # `-o /etc/modprobe.d` (an easy slip with completion or copy-paste) would
     # pass dirname, pass the writability gate, and have `mv` quietly drop the
@@ -2151,12 +2224,23 @@ fingerprint=$(sha256sum < "$workdir/fingerprint.input" | awk '{print $1}')
 # and already knows about $tmp (initially empty), so the post-mktemp
 # assignment is atomic from the trap's point of view: no signal window
 # can orphan this dotfile in $target_dir.
-if [ "$DRY_RUN" -eq 1 ]; then
+if [ "$STDOUT_MODE" -eq 1 ]; then
+    # -o -: the blacklist IS the requested output, so it goes to stdout and
+    # --quiet does not suppress it (--quiet silences diagnostics, not the
+    # thing the operator asked for). Nothing touches $target_dir. Checked
+    # before the --dry-run branch because -o - already writes no file, which
+    # makes `--dry-run -o -` redundant rather than contradictory: both mean
+    # "produce the blacklist, persist nothing", and stdout is the useful
+    # stream of the two.
+    render_blacklist_file
+elif [ "$DRY_RUN" -eq 1 ]; then
     # --dry-run: skip mktemp/chmod/mv entirely. Nothing touches $target_dir.
     # render_blacklist_file output is rerouted to stderr so operators can
     # inspect the header and install directives that would have been written
     # without persisting them. Under --quiet, output is silenced entirely
     # (--quiet --dry-run produces zero output; exit code is the only signal).
+    # This stream choice predates -o - and is kept for compatibility with
+    # existing `--dry-run 2>capture` workarounds in the field (gh #34).
     if [ "$QUIET" -eq 0 ]; then
         render_blacklist_file >&2
     fi
@@ -2187,17 +2271,37 @@ fi
 # Stdout summary: three-way branch (D-Phase5-09, D-Phase5-12).
 # D-Phase5-12: --output-format REPLACES the human-readable summary.
 # D-Phase5-09: JSON/logfmt IS the parser surface; --quiet does NOT silence it.
-if [ -n "$OUTPUT_FORMAT" ]; then
-    # Machine-readable: emits regardless of --quiet (D-Phase5-09).
-    emit_machine_summary "$OUTPUT_FORMAT"
-elif [ "$QUIET" -eq 0 ]; then
-    if [ "$DRY_RUN" -eq 1 ]; then
-        printf 'modulejail: DRY-RUN: would blacklist %d of %d modules (profile=%s) -> %s\n' \
-            "$blacklist_count" "$universe_count" "$profile" "$output"
-    else
-        printf 'modulejail: blacklisted %d of %d modules (profile=%s) -> %s\n' \
-            "$blacklist_count" "$universe_count" "$profile" "$output"
+#
+# Under -o - every one of these moves to stderr (gh #34). stdout belongs to
+# the blacklist alone, so `modulejail -o - 2>/dev/null` yields exactly the
+# bytes a modprobe.d file would contain, and `-o - --output-format json`
+# usefully gives the blacklist on stdout and the metadata on stderr.
+#
+# Wrapped in a function so the stream choice is one redirection on the call
+# site rather than a `>&$var` (not portable to dash / busybox ash).
+emit_run_summary() {
+    if [ -n "$OUTPUT_FORMAT" ]; then
+        # Machine-readable: emits regardless of --quiet (D-Phase5-09).
+        emit_machine_summary "$OUTPUT_FORMAT"
+    elif [ "$QUIET" -eq 0 ]; then
+        if [ "$STDOUT_MODE" -eq 1 ]; then
+            # No path to report: name the stream instead of printing "-> -".
+            printf 'modulejail: blacklisted %d of %d modules (profile=%s) -> stdout\n' \
+                "$blacklist_count" "$universe_count" "$profile"
+        elif [ "$DRY_RUN" -eq 1 ]; then
+            printf 'modulejail: DRY-RUN: would blacklist %d of %d modules (profile=%s) -> %s\n' \
+                "$blacklist_count" "$universe_count" "$profile" "$output"
+        else
+            printf 'modulejail: blacklisted %d of %d modules (profile=%s) -> %s\n' \
+                "$blacklist_count" "$universe_count" "$profile" "$output"
+        fi
     fi
+}
+
+if [ "$STDOUT_MODE" -eq 1 ]; then
+    emit_run_summary >&2
+else
+    emit_run_summary
 fi
 
 # --- Post-generation initramfs hook install (composed run) ---
@@ -2206,7 +2310,14 @@ fi
 # (or previewed under --dry-run) above. A bare --install-initramfs-hook
 # never reaches here: it took the standalone dispatch-and-exit path.
 if [ "$_install_hook_after_gen" -eq 1 ]; then
-    install_initramfs_hook "$DRY_RUN"
+    # Under -o - the hook installer's progress lines would otherwise land in
+    # the middle of the blacklist on stdout (gh #34). They are diagnostics,
+    # so they follow the summary onto stderr.
+    if [ "$STDOUT_MODE" -eq 1 ]; then
+        install_initramfs_hook "$DRY_RUN" >&2
+    else
+        install_initramfs_hook "$DRY_RUN"
+    fi
 fi
 
 # === UPDATE CHECK ===
@@ -2293,6 +2404,10 @@ check_for_updates() {
     esac
 
     if [ "$(ver_cmp "$latest_ver" "$VERSION")" = "1" ]; then
+        # stderr, like the no-curl/wget notice above and like this function's
+        # contract has always claimed. These three were on stdout until gh #34,
+        # which polluted any pipeline reading modulejail's stdout and made the
+        # stream split look inverted to anyone capturing a --dry-run preview.
         printf 'modulejail: notice: a newer release is available: v%s (you have %s)\n' \
             "$latest_ver" "$VERSION" >&2
         printf 'modulejail: notice: https://github.com/jnuyens/modulejail/releases/latest\n' >&2

@@ -155,7 +155,9 @@ plain POSIX shell and inspection takes under ten minutes.
 ## Native packages (.deb / .rpm / AUR)
 
 For Debian/Ubuntu and RHEL/Fedora/Rocky hosts, prebuilt packages are attached
-to the GitHub release page:
+to the GitHub release page. Debian and recent Ubuntu also carry modulejail in
+their own archives (`sudo apt install modulejail`, details
+[below](#debian-and-ubuntu-archives)):
 
 ```sh
 # Debian / Ubuntu:
@@ -181,6 +183,27 @@ makepkg -si
 ```
 
 AUR package: <https://aur.archlinux.org/packages/modulejail>
+
+### Debian and Ubuntu archives
+
+modulejail is in the official Debian archive, packaged by
+[@kapouer](https://github.com/kapouer) (Jérémy Lal). On Debian testing
+(forky) and unstable (sid), and on Ubuntu 26.10 and later, it installs
+from the distro:
+
+```sh
+sudo apt install modulejail
+```
+
+Current archive versions and build status:
+<https://tracker.debian.org/pkg/modulejail> (1.6.1-1 in unstable and
+testing, checked 2026-11-10).
+
+Two caveats. Debian 13 (trixie) and Ubuntu 26.04 LTS were frozen before
+the package was accepted, so `apt` will not find it there. And the
+archive version trails upstream, since every release goes through a
+Debian upload and a migration window. If you want the version this
+README documents, use the `.deb` above or the one-liner.
 
 ### Install on NixOS via flake
 
@@ -239,14 +262,6 @@ The generated module emits **two** enforcement mechanisms side by side:
 
 This brings the NixOS path to enforcement-and-observability parity with
 the `modprobe.d` path on every other supported distro.
-
-For Debian: @kapouer (Jérémy Lal) is packaging modulejail for the
-official Debian archive - tracked in Debian BTS as
-[ITP #1138266](https://bugs.debian.org/1138266) (filed 2026-05-30,
-v1.3.6 targeted). Once the package clears the Debian NEW queue it
-lands in Debian unstable; Ubuntu universe auto-imports from there.
-Until then, Debian/Ubuntu operators should use the `.deb` from the
-GitHub release page above.
 
 All three packages install `/usr/bin/modulejail`, the `modulejail(8)` manpage
 under `/usr/share/man/man8/`, and the README and LICENSE under
@@ -879,12 +894,71 @@ is the complement, not the substitute. See
 [docs/DEFENSE-IN-DEPTH.md](docs/DEFENSE-IN-DEPTH.md) for the layered
 picture.
 
+## Rendering to stdout for configuration management
+
+If your configuration management system owns `/etc/modprobe.d`, let it own
+the blacklist too. `-o -` renders to stdout and writes nothing:
+
+```sh
+modulejail -o - 2>/dev/null > blacklist.conf
+```
+
+stdout carries the blacklist and nothing else. The run summary, the
+`--output-format` summary and any hook-installer progress all go to stderr,
+so the bytes you capture are exactly what a `modprobe.d` file would contain.
+`--quiet` silences the summary but never the blacklist. No root needed,
+since nothing is written.
+
+The rendering is stable: `-o -` and `-o PATH` produce identical output apart
+from the `# invocation:` line, which records the actual command line. If you
+diff rendered content against the live file to decide whether to rewrite,
+either stay on one method or skip that line in the comparison. The
+`# fingerprint:` line is computed from the inputs rather than the output
+path, so it matches across both.
+
+**Do not redirect `-o -` straight into `/etc/modprobe.d`.** The shell
+truncates the target when it opens it, before modulejail starts. For the
+whole run modprobe reads an empty or partial policy, and modules that should
+be blocked will load. A run that fails partway leaves the file truncated and
+the host unprotected until the next successful run, and the file ends up with
+the umask's mode rather than the enforced 0644.
+
+`-o PATH` has none of those properties: it writes a temporary file in the
+target directory, sets mode 0644, then renames it into place. A concurrent
+reader sees either the complete old file or the complete new one, and a
+failed run leaves the previous policy intact. Use `-o PATH` whenever
+modulejail itself should own the file, and `-o -` only when something
+downstream will do its own atomic write.
+
+modulejail refuses that redirection rather than just warning about it:
+
+```
+$ modulejail -o - > /etc/modprobe.d/modulejail-blacklist.conf
+modulejail: error: -o - is redirected into /etc/modprobe.d/modulejail-blacklist.conf
+modulejail: error: the shell truncated that file before modulejail started, so modprobe is reading an empty policy right now
+modulejail: error: use -o /etc/modprobe.d/modulejail-blacklist.conf instead; it writes a temp file and renames it into place atomically
+$ echo $?
+73
+```
+
+The check fires only when stdout is a regular file whose path has a
+`modprobe.d` component. Pipes, terminals, `/dev/null` and staging files
+anywhere else are the supported uses and are untouched, so a configuration
+management system that renders to a scratch path first never trips it. There
+is no override flag, because `-o PATH` already does that job safely.
+
+The refusal cannot undo the truncation, since the shell did that before
+modulejail was started. What it buys is that the mistake surfaces
+immediately with the right flag named, instead of staying a silent race that
+repeats on every run.
+
 ## Options reference
 
 | Option | Description |
 |--------|-------------|
 | `-p`, `--profile {minimal\|conservative\|desktop\|firewall\|none}` | Built-in baseline profile (default: `conservative`). `firewall` is conservative plus the full netfilter toolkit for firewall/router/gateway hosts (since v1.6.1). `none` carries no built-in baseline at all - only currently-loaded modules and any `--whitelist-file` entries are preserved. Recommended only when an explicit `--whitelist-file` is supplied (since v1.3) |
 | `-o`, `--output PATH` | Output path for the generated blacklist file (default: `/etc/modprobe.d/modulejail-blacklist.conf`) |
+| `-o -` | Write the blacklist to stdout and touch no files, for piping into a configuration management system. Needs no root. Everything else moves to stderr, so stdout is exactly the file's bytes. Redirecting it into a `modprobe.d` file is refused (exit 73) - see [Rendering to stdout](#rendering-to-stdout-for-configuration-management) (since v1.7) |
 | `--whitelist-file PATH` | Append module names from PATH to the keep-set. One module per line; `#` starts a comment. File must be owned by root (or by the invoking user) and must not be group- or world-writable; the error message proposes the exact `sudo chown` / `sudo chmod` command to fix. Default: `/etc/modulejail/whitelist.conf` (since v1.4 the default path is the recommended home for site-local additions instead of editing the in-script `WHITELIST=` line) |
 | `--no-whitelist-file` | Skip the default whitelist file even if present. Mutually exclusive with `--whitelist-file PATH` |
 | `--no-syslog-logging` | Force `/bin/true` install lines (v1.1.4 behavior). By default, blocked module loads are logged to syslog with tag `modulejail` |
@@ -1056,6 +1130,9 @@ the upstream repo:
   examples, and a reference database of 20+ kernel modules and the
   programs that need them. Authored by @andreas85; collaboratively
   edited (wiki-post format). https://forum.manjaro.org/t/howto-modulejail/187877
+- **Debian package** - in the official Debian archive (testing and
+  unstable), and in Ubuntu universe from 26.10 on. Maintained by
+  Jérémy Lal (@kapouer). https://tracker.debian.org/pkg/modulejail
 - **AUR packages** - Arch Linux User Repository.
   - [`modulejail`](https://aur.archlinux.org/packages/modulejail) -
     tagged-release package, maintained by upstream. Tracks the latest

@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`-o -` writes the blacklist to stdout and touches no files**
+  (asked for in GitHub issue #34). Intended for configuration management
+  systems that want to own `/etc/modprobe.d` themselves. stdout carries the
+  blacklist and nothing else: the run summary, the `--output-format`
+  machine summary and the composed `--install-initramfs-hook` progress
+  lines all move to stderr while it is active, so `modulejail -o -
+  2>/dev/null` yields exactly the bytes a `modprobe.d` file would contain.
+  `--quiet` silences the summary but never the blacklist, since the
+  blacklist is the requested output rather than a diagnostic. Needs no
+  root, because nothing is written. Output is identical to `-o PATH` apart
+  from the `# invocation:` line; the `# fingerprint:` line matches across
+  both, so a diff-before-rewrite workflow is stable.
+
+  `-o -` deliberately skips the atomic write path, so redirecting it into
+  `/etc/modprobe.d` is unsafe: the shell truncates the target before
+  modulejail starts, so modprobe can read an empty or partial policy
+  mid-run, and a failed run leaves the file truncated. `-o PATH` keeps the
+  temp-file-plus-rename behaviour.
+
+- **`-o -` refuses to be redirected into a `modprobe.d` file**, rather than
+  only documenting that it is unsafe. When stdout is a regular file whose
+  resolved path has a `modprobe.d` component, modulejail exits 73
+  (`EX_CANTCREAT`) and names the `-o PATH` form to use instead. Pipes,
+  terminals, `/dev/null` and staging files anywhere else are untouched, so
+  the configuration-management use case the flag exists for never trips it,
+  and there is no override flag because `-o PATH` already does that job
+  safely. The refusal cannot undo the truncation, which the shell performs
+  before modulejail is started; it turns a silent race that repeats on
+  every run into an immediate error. The check needs `/proc` and
+  `readlink` and fails open without them, since it is a usability guard
+  rather than a security boundary.
+
 ### Fixed
 
 - **The update-check notices now print to stderr** (GitHub issue #34).
@@ -17,6 +51,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the stream routing look inverted to anyone capturing a `--dry-run`
   preview. Callers that relied on parsing the notices from stdout need to
   read stderr instead.
+
+### Notes
+
+- `--dry-run` continues to render its preview to stderr. That predates
+  `-o -` and is kept as-is so existing `--dry-run 2>capture` workarounds in
+  the field keep working; `-o -` is now the supported way to get the
+  blacklist on a stream.
 
 ## [1.6.3] - 2026-10-20
 

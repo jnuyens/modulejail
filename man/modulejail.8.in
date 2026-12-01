@@ -114,6 +114,65 @@ The target directory must be writable; non-root invocations are
 supported when the chosen path lies outside
 .IR /etc/modprobe.d/ .
 .TP
+.BR \-o " " \-
+Write the blacklist to standard output and touch no files. Intended for
+piping into a configuration management system that performs its own
+atomic write. Standard output carries the blacklist and nothing else:
+the run summary, the
+.B \-\-output\-format
+summary and any hook-installer progress move to standard error, so
+.RS
+.IP
+modulejail \-o \- 2>/dev/null
+.RE
+.IP
+yields exactly the bytes a
+.IR modprobe.d
+file would contain.
+.B \-\-quiet
+silences the summary but never the blacklist, because the blacklist is
+the requested output rather than a diagnostic. Runs without root, since
+nothing is written.
+.IP
+Do
+.B not
+redirect this into
+.IR /etc/modprobe.d/ .
+The shell truncates the target when it opens it, before modulejail
+starts, so for the whole run
+.BR modprobe (8)
+reads an empty or partial policy and modules that should be blocked will
+load. A run that fails partway leaves the file truncated and the host
+unprotected until the next successful run, and the resulting file takes
+its mode from the umask rather than the enforced 0644.
+.B \-o
+.I path
+has none of these properties: it writes a temporary file in the target
+directory, sets mode 0644, and renames it into place in a single atomic
+operation, so a concurrent reader sees either the complete old file or
+the complete new one and a failed run leaves the previous policy intact.
+Prefer
+.B \-o
+.I path
+whenever modulejail itself should own the file.
+.IP
+That redirection is refused rather than merely discouraged. When
+standard output is a regular file whose path contains a
+.I modprobe.d
+component, modulejail exits 73 and names the
+.B \-o
+.I path
+form to use instead. The check is narrow on purpose: pipes, terminals,
+.IR /dev/null ,
+and staging files anywhere else are the supported uses and are left
+alone, and there is no override flag, because
+.B \-o
+.I path
+already does the same job safely. Note that the shell truncates the
+target before modulejail is started, so the refusal cannot prevent the
+truncation it reports. What it prevents is the mistake going unnoticed
+and recurring on every run. Available since v1.7.
+.TP
 .BR \-\-whitelist\-file " " \fIpath\fR
 Read site-local module names from
 .I path

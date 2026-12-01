@@ -52,7 +52,12 @@ run() {
 }
 
 run "$MODULEJAIL_BIN" stock
-assert_grep 'newer release is available: v99.0.0' "$CASE_TMP/stdout-stock" stock-prints-notice
+# The notice is a diagnostic and belongs on stderr (gh #34). It was on
+# stdout up to 1.6.3; see tests/cases/update-notice-on-stderr.sh.
+assert_grep 'newer release is available: v99.0.0' "$CASE_TMP/stderr-stock" stock-prints-notice
+if grep -q 'newer release is available' "$CASE_TMP/stdout-stock"; then
+    case_fail "update notice regressed back onto stdout"
+fi
 
 run "$PATCHED" packaged
 if grep -q 'newer release is available' "$CASE_TMP/stdout-packaged" "$CASE_TMP/stderr-packaged"; then

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The update-check notices now print to stderr** (GitHub issue #34).
+  The three "a newer release is available" lines went to stdout, while the
+  sibling "no curl/wget in PATH" notice in the same function already used
+  stderr and the function's own contract comment claimed stderr. The split
+  polluted stdout for anything reading modulejail in a pipeline, and made
+  the stream routing look inverted to anyone capturing a `--dry-run`
+  preview. Callers that relied on parsing the notices from stdout need to
+  read stderr instead.
+
 ## [1.6.3] - 2026-10-20
 
 ### Added

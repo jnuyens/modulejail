@@ -2294,9 +2294,9 @@ check_for_updates() {
 
     if [ "$(ver_cmp "$latest_ver" "$VERSION")" = "1" ]; then
         printf 'modulejail: notice: a newer release is available: v%s (you have %s)\n' \
-            "$latest_ver" "$VERSION"
-        printf 'modulejail: notice: https://github.com/jnuyens/modulejail/releases/latest\n'
-        printf 'modulejail: notice: set MODULEJAIL_NO_UPDATE_CHECK=1 to disable this check\n'
+            "$latest_ver" "$VERSION" >&2
+        printf 'modulejail: notice: https://github.com/jnuyens/modulejail/releases/latest\n' >&2
+        printf 'modulejail: notice: set MODULEJAIL_NO_UPDATE_CHECK=1 to disable this check\n' >&2
     fi
     return 0
 }

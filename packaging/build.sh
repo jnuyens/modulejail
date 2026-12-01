@@ -119,6 +119,7 @@ build_rpm() {
     staging=$(mktemp -d "${TMPDIR:-/tmp}/modulejail-rpm-stage.XXXXXX")
     mkdir -p "$staging/$tardir"
     cp modulejail README.md LICENSE "$staging/$tardir/"
+    cp -R tests man "$staging/$tardir/"
     sed -e "s/__VERSION__/$VERSION/g" -e "s/__DATE__/$BUILD_DATE/g" man/modulejail.8.in > "$staging/$tardir/modulejail.8"
     tar -czf "$work/SOURCES/$tardir.tar.gz" -C "$staging" "$tardir"
     rm -rf "$staging"
@@ -132,7 +133,7 @@ build_rpm() {
     # technical meaning here.
     rpmbuild --define "_topdir $work" \
              --define "dist %{nil}" \
-             -bb "$work/SPECS/modulejail.spec" >/dev/null
+             -bb "$work/SPECS/modulejail.spec"
 
     # Copy built RPMs to dist/.
     find "$work/RPMS" -name '*.rpm' -type f | while read -r rpm; do

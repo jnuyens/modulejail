@@ -1,3 +1,5 @@
+%bcond_without tests
+
 Name:           modulejail
 Version:        __VERSION__
 Release:        1%{?dist}
@@ -8,6 +10,13 @@ URL:            https://modulejail.com
 Source0:        %{name}-%{version}.tar.gz
 
 BuildArch:      noarch
+%if %{with tests}
+BuildRequires:  curl
+BuildRequires:  diffutils
+BuildRequires:  gawk
+BuildRequires:  jq
+BuildRequires:  mandoc
+%endif
 Requires:       coreutils
 Requires:       findutils
 Requires:       gawk
@@ -43,6 +52,11 @@ install -Dm644 modulejail.8 %{buildroot}%{_mandir}/man8/modulejail.8
 # also turn off the post-run GitHub update check here:
 #   sed -i 's/^UPDATE_CHECK_DEFAULT=1$/UPDATE_CHECK_DEFAULT=0/' %%{buildroot}%%{_bindir}/modulejail
 # This upstream package is installed from GitHub releases, so it keeps it.
+
+%check
+%if %{with tests}
+sh tests/run-fixtures.sh --only-host-local
+%endif
 
 %files
 %{_bindir}/modulejail

@@ -79,7 +79,7 @@ deploy it first; the deeper recipes compose on top.
 ## Quickstart
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jnuyens/modulejail/v1.6.3/modulejail | sudo sh
+curl -fsSL https://raw.githubusercontent.com/jnuyens/modulejail/v1.6.4/modulejail | sudo sh
 ```
 
 > **WARNING: convenient, not safe.** This pipes unverified bytes from the
@@ -102,7 +102,7 @@ curl -fsSL https://raw.githubusercontent.com/jnuyens/modulejail/v1.6.3/modulejai
 > the keep-list unconditionally.
 >
 > ```sh
-> curl -fsSL https://raw.githubusercontent.com/jnuyens/modulejail/v1.6.3/modulejail | sudo sh -s -- -p desktop
+> curl -fsSL https://raw.githubusercontent.com/jnuyens/modulejail/v1.6.4/modulejail | sudo sh -s -- -p desktop
 > ```
 >
 > See [Profiles](#profiles) below for the full list.
@@ -111,7 +111,7 @@ The script writes its blacklist to `/etc/modprobe.d/modulejail-blacklist.conf`
 by default. To use a different path:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jnuyens/modulejail/v1.6.3/modulejail | sudo sh -s -- -o /etc/modprobe.d/site-blacklist.conf
+curl -fsSL https://raw.githubusercontent.com/jnuyens/modulejail/v1.6.4/modulejail | sudo sh -s -- -o /etc/modprobe.d/site-blacklist.conf
 ```
 
 ## The Golden Rule
@@ -148,7 +148,7 @@ A ready-made drop-in for encrypted removable drives ships at
 Download, inspect, then run:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jnuyens/modulejail/v1.6.3/modulejail -o /tmp/modulejail
+curl -fsSL https://raw.githubusercontent.com/jnuyens/modulejail/v1.6.4/modulejail -o /tmp/modulejail
 less /tmp/modulejail
 sudo sh /tmp/modulejail
 ```
@@ -165,12 +165,12 @@ their own archives (`sudo apt install modulejail`, details
 
 ```sh
 # Debian / Ubuntu:
-curl -fsSLO https://github.com/jnuyens/modulejail/releases/download/v1.6.3/modulejail_1.6.3_all.deb
-sudo dpkg -i modulejail_1.6.3_all.deb
+curl -fsSLO https://github.com/jnuyens/modulejail/releases/download/v1.6.4/modulejail_1.6.4_all.deb
+sudo dpkg -i modulejail_1.6.4_all.deb
 
 # RHEL / Fedora / Rocky:
-curl -fsSLO https://github.com/jnuyens/modulejail/releases/download/v1.6.3/modulejail-1.6.3-1.noarch.rpm
-sudo rpm -i modulejail-1.6.3-1.noarch.rpm
+curl -fsSLO https://github.com/jnuyens/modulejail/releases/download/v1.6.4/modulejail-1.6.4-1.noarch.rpm
+sudo rpm -i modulejail-1.6.4-1.noarch.rpm
 ```
 
 For Arch Linux and derivatives (Manjaro, EndeavourOS, ...), modulejail is
@@ -363,7 +363,7 @@ release on production hosts, and report the discrepancy upstream.
 > git config user.signingkey <KEYID-TO-BE-FILLED>
 > ```
 >
-> From then on, `git tag -a v1.6.3 -m "..."` auto-signs without the
+> From then on, `git tag -a v1.6.4 -m "..."` auto-signs without the
 > explicit `-s` flag. Replace `<KEYID-TO-BE-FILLED>` locally on the
 > maintainer's machine; do NOT commit a real key ID into this README
 > (the placeholder is the published form).
@@ -1212,7 +1212,7 @@ proliferating them across the documentation surface.
 
 ### Branching model
 
-- **`master`** tracks the latest stable release (currently `v1.6.3`).
+- **`master`** tracks the latest stable release (currently `v1.6.4`).
   Every commit on `master` is shippable. Hotfixes to the current
   stable line and small backward-compatible improvements (docs,
   packaging, small baseline additions) land here.

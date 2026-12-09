@@ -17,6 +17,20 @@ export CASE_NAME
 
 trap 'rm -rf "$CASE_TMP"' EXIT INT HUP TERM
 
+# Sentinel: no real write happened.
+#
+# The sentinel path can exist before this run: a packaged modulejail install
+# owns it (the .rpm ships the dracut module, the .deb postinst creates the
+# initramfs-tools hook), so mere presence proves nothing and asserting
+# absence makes the case fail on any host with modulejail installed. Compare
+# the state before and after instead, so the case tests what --dry-run did
+# rather than what the host happens to have lying around.
+SENTINEL=/usr/lib/dracut/modules.d/99modulejail-strip/module-setup.sh
+sentinel_state() {
+    if [ -e "$SENTINEL" ]; then sha256sum < "$SENTINEL"; else echo absent; fi
+}
+sentinel_before=$(sentinel_state)
+
 set +e
 MODULEJAIL_INITRAMFS_BUILDER=dracut \
     "$MODULEJAIL_BIN" --install-initramfs-hook --dry-run \
@@ -31,9 +45,9 @@ assert_grep '^modulejail: dry-run: would write /usr/lib/dracut/modules.d/99modul
 assert_grep 'dracut --force --regenerate-all' \
     "$CASE_TMP/stdout" dracut-dry-run-regen-command
 
-# Sentinel: no real write happened.
-if [ -e /usr/lib/dracut/modules.d/99modulejail-strip/module-setup.sh ]; then
-    case_fail "--dry-run wrote the dracut module file (should be no-op)"
+sentinel_after=$(sentinel_state)
+if [ "$sentinel_before" != "$sentinel_after" ]; then
+    case_fail "--dry-run created or modified $SENTINEL (should be no-op)"
 fi
 
 case_pass

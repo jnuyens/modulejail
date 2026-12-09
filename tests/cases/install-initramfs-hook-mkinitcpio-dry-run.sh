@@ -19,6 +19,21 @@ export CASE_NAME
 
 trap 'rm -rf "$CASE_TMP"' EXIT INT HUP TERM
 
+# Sentinel: no real write happened.
+#
+# Both sentinel paths can exist before this run on an Arch host that has
+# modulejail installed and the hook applied, so mere presence proves nothing
+# and asserting absence makes the case fail there. Compare the state before
+# and after instead, so the case tests what --dry-run did rather than what
+# the host happens to have lying around.
+SENTINEL_HOOK=/etc/initcpio/install/modulejail-strip
+SENTINEL_CONFD=/etc/mkinitcpio.conf.d/modulejail-strip.conf
+sentinel_state() {
+    if [ -e "$1" ]; then sha256sum < "$1"; else echo absent; fi
+}
+hook_before=$(sentinel_state "$SENTINEL_HOOK")
+confd_before=$(sentinel_state "$SENTINEL_CONFD")
+
 set +e
 MODULEJAIL_INITRAMFS_BUILDER=mkinitcpio \
     "$MODULEJAIL_BIN" --install-initramfs-hook --dry-run \
@@ -41,11 +56,11 @@ if grep -qF -- '-A modulejail-strip' "$CASE_TMP/stdout"; then
     case_fail "dry-run still references the old double-build 'mkinitcpio -P -- -A modulejail-strip'"
 fi
 
-if [ -e /etc/initcpio/install/modulejail-strip ]; then
-    case_fail "--dry-run wrote the mkinitcpio install hook (should be no-op)"
+if [ "$hook_before" != "$(sentinel_state "$SENTINEL_HOOK")" ]; then
+    case_fail "--dry-run created or modified $SENTINEL_HOOK (should be no-op)"
 fi
-if [ -e /etc/mkinitcpio.conf.d/modulejail-strip.conf ]; then
-    case_fail "--dry-run wrote the mkinitcpio conf.d drop-in (should be no-op)"
+if [ "$confd_before" != "$(sentinel_state "$SENTINEL_CONFD")" ]; then
+    case_fail "--dry-run created or modified $SENTINEL_CONFD (should be no-op)"
 fi
 
 case_pass

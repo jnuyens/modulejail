@@ -72,6 +72,7 @@ DIST=packaging/dist
 EX_OK=0
 EX_USAGE=64
 EX_SOFTWARE=70
+EX_UNAVAILABLE=69
 
 DRY_RUN=0
 SKIP_AUR=0
@@ -241,6 +242,14 @@ if [ "$FROM_STEP" -le 0 ]; then
     # fixtures already cover the userland axis).
     if [ -x scripts/local/vm-release-gate.sh ]; then
         printf 'release.sh: running local real-kernel VM gate...\n'
+        # Step 5 builds packages on these hosts right after the gate runs. A
+        # gate that powers its test VMs back down must leave these alone, or
+        # the build it just cleared the way for finds them gone. v1.6.4
+        # shipped without its .rpm exactly that way.
+        MJ_RELEASE_BUILD_HOSTS=""
+        [ "$SKIP_DEB" -eq 0 ] && MJ_RELEASE_BUILD_HOSTS="$DEB_BUILD_HOST"
+        [ "$SKIP_RPM" -eq 0 ] && MJ_RELEASE_BUILD_HOSTS="$MJ_RELEASE_BUILD_HOSTS $RPM_BUILD_HOST"
+        export MJ_RELEASE_BUILD_HOSTS
         if ! scripts/local/vm-release-gate.sh; then
             printf 'release.sh: error: real-kernel VM gate FAILED\n' >&2
             exit $EX_SOFTWARE
@@ -355,7 +364,12 @@ if [ "$FROM_STEP" -le 5 ]; then
             dry_or_real scp -q "$DEB_BUILD_HOST:/tmp/mj-rel-build/packaging/dist/modulejail_${VERSION}_all.deb" "$DIST/"
             dry_or_real ssh "$DEB_BUILD_HOST" 'rm -rf /tmp/mj-rel-build'
         else
-            printf 'release.sh: warning: %s unreachable; skipping .deb build (--skip-deb to silence)\n' "$DEB_BUILD_HOST"
+            printf 'release.sh: error: %s unreachable; cannot build the .deb\n' "$DEB_BUILD_HOST" >&2
+            printf 'release.sh: step 1 already bumped the README .deb URL to %s, so\n' "$TAG" >&2
+            printf '  publishing without it leaves a documented install path returning 404.\n' >&2
+            printf '  Bring %s up and resume with --from-step 5, or rerun with --skip-deb if\n' "$DEB_BUILD_HOST" >&2
+            printf '  this release is deliberately deb-less.\n' >&2
+            exit $EX_UNAVAILABLE
         fi
     fi
 
@@ -366,8 +380,21 @@ if [ "$FROM_STEP" -le 5 ]; then
             dry_or_real scp -q "$RPM_BUILD_HOST:/tmp/mj-rel-build/packaging/dist/modulejail-${VERSION}-1.noarch.rpm" "$DIST/"
             dry_or_real ssh "$RPM_BUILD_HOST" 'rm -rf /tmp/mj-rel-build'
         else
-            printf 'release.sh: warning: %s unreachable; skipping .rpm build (--skip-rpm to silence)\n' "$RPM_BUILD_HOST"
+            printf 'release.sh: error: %s unreachable; cannot build the .rpm\n' "$RPM_BUILD_HOST" >&2
+            printf 'release.sh: step 1 already bumped the README .rpm URL to %s, so\n' "$TAG" >&2
+            printf '  publishing without it leaves a documented install path returning 404.\n' >&2
+            printf '  Bring %s up and resume with --from-step 5, or rerun with --skip-rpm if\n' "$RPM_BUILD_HOST" >&2
+            printf '  this release is deliberately rpm-less.\n' >&2
+            exit $EX_UNAVAILABLE
         fi
+    fi
+
+    # The VM gate keeps default-off build hosts up for the two builds above
+    # (MJ_RELEASE_BUILD_HOSTS); hand them back now so a release does not
+    # leave a test VM running.
+    if [ "$DRY_RUN" -eq 0 ] && [ -n "${MJ_RELEASE_BUILD_HOSTS:-}" ] \
+       && [ -x scripts/local/vm-release-gate.sh ]; then
+        scripts/local/vm-release-gate.sh --shutdown-build-hosts || true
     fi
 fi
 

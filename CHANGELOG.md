@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`scripts/release.sh` published a release with a missing package instead
+  of stopping.** An unreachable `.deb` or `.rpm` build host was a warning,
+  so the ceremony carried on to create the GitHub release, while step 1 had
+  already bumped the README install URL for the artifact that was never
+  built. v1.6.4 shipped that way: the documented `.rpm` download returned
+  404 until the package was built and uploaded by hand. An unreachable
+  build host is now a hard error naming `--from-step 5` to resume and
+  `--skip-deb` / `--skip-rpm` for a deliberately package-less release.
+
+  The underlying cause was the two halves of step 0 working against each
+  other: the real-kernel VM gate powers its default-off test VMs back down
+  when it finishes, and one of them is the `.rpm` build host, so it was
+  shut down between passing the gate and reaching the build. release.sh now
+  exports `MJ_RELEASE_BUILD_HOSTS` before calling the gate, for the gate to
+  leave those hosts up, and calls it back with `--shutdown-build-hosts`
+  once the builds are done so nothing is left running.
+
 ## [1.6.4] - 2026-12-09
 
 ### Added

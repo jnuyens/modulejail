@@ -80,7 +80,7 @@ additional latent attack surface for the next disclosed CVE.
 
 .SH OPTIONS
 .TP
-.BR \-p ", " \-\-profile " " {minimal|conservative|desktop|none}
+.BR \-p ", " \-\-profile " " {minimal|conservative|desktop|firewall|hypervisor|none}
 Select the built-in baseline profile of always-preserved modules
 (default:
 .BR conservative ).
@@ -499,6 +499,44 @@ and add
 (the same set) via
 .BR \-\-whitelist\-file .
 Available since v1.6.1.
+.TP
+.B hypervisor
+Firewall plus 180 virtualization, SDN, and storage-backend modules (484
+total). For
+.BR "Proxmox VE" ,
+.BR XCP\-ng ,
+and Debian or Ubuntu based Xen and plain KVM hosts. Covers KVM, vhost and
+VFIO passthrough, the Xen dom0 backends, bridges, bonds, VLAN, VRF, Open
+vSwitch, VXLAN, GENEVE and GRE tunnels, WireGuard, traffic-shaping qdiscs,
+and the storage backends a hypervisor can be configured to use: Ceph and
+RBD, the iSCSI initiator and the LIO target, NFS, SMB, ZFS, DRBD, FUSE,
+multipath with its path selectors and SCSI device handlers, device-mapper
+thin provisioning, md RAID, NVMe over fabrics, the RDMA stack, FC and SAS
+HBAs, and watchdog plus IPMI for HA fencing.
+.PP
+A hypervisor's backends load on configuration rather than at boot, so a
+node with no iSCSI storage defined has no
+.B iscsi_tcp
+loaded and
+.B \-p conservative
+blacklists it; the SR attach then fails the day an operator adds an iSCSI
+target. The same holds for an NFS or SMB share, a new Ceph pool, a VXLAN
+or EVPN zone, and a VM started with PCI passthrough.
+.PP
+This profile deliberately keeps two categories that no other baseline
+keeps: the network filesystems
+.RB ( ceph ,
+.BR cifs ,
+.BR nfs* ),
+which are a leading unprivileged-to-root class but are a hypervisor's
+purpose, and
+.BR sctp ,
+because corosync\-knet can be configured with an SCTP transport and a node
+locked down before corosync starts would otherwise lose cluster transport.
+Operators who would rather not accept those should use
+.B \-p firewall
+with a whitelist file naming only the backends they run. Available since
+v1.6.4.
 
 .SH SYSADMIN WHITELIST
 A site-local
@@ -596,7 +634,8 @@ additive-only across future schema versions.
 schema_version    integer  (always 1)
 tool              object   {name, version}
 kernel_version    string   (host uname -r output)
-profile           string   (minimal|conservative|desktop|none)
+profile           string   (minimal|conservative|desktop|firewall|
+                           hypervisor|none)
 dry_run           boolean  (true when --dry-run was passed)
 whitelist_file    string or null  (null when no --whitelist-file)
 modules_available integer  (total .ko* files under /lib/modules/KVER)

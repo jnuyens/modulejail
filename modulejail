@@ -233,6 +233,100 @@ BASELINE_FIREWALL="$BASELINE_CONSERVATIVE \
    ebt_redirect ebt_snat ebt_stp ebt_vlan ebtable_broute ebtable_filter \
    ebtable_nat ebtables "
 
+# BASELINE_HYPERVISOR (FIREWALL + 180 entries = 484 total):
+#   For virtualization hosts: Proxmox VE, XCP-ng, and Debian/Ubuntu-based
+#   Xen or plain KVM hosts. Inherits FIREWALL rather than CONSERVATIVE
+#   because both hypervisor platforms do packet filtering as part of their
+#   normal job (PVE's firewall and SDN drive nftables/iptables/ebtables/
+#   ipset; XCP-ng's stock dom0 loads ip_tables, iptable_filter, ipt_REJECT,
+#   xt_conntrack, xt_multiport, xt_tcpudp, nf_conntrack and nf_nat), so the
+#   gh #16 autoload-on-first-rule problem applies here in full.
+#
+#   Why a profile and not just "whatever is loaded": a hypervisor's storage
+#   and network backends load on *configuration*, not at boot. A Proxmox
+#   node with no iSCSI storage defined today has no iscsi_tcp loaded, so
+#   it gets blacklisted; the day an operator adds an iSCSI target in the
+#   GUI, the SR attach fails. Same for an NFS or SMB share, a new Ceph
+#   pool, a VXLAN zone, or a VM started with PCI passthrough. The keep-set
+#   has to cover what the platform *can* be configured to use.
+#
+#   Provenance. Every name below was verified on real hosts rather than
+#   guessed (cf. the baseline-addition policy note further down):
+#     - Proxmox VE 9.3.1, kernel 7.3.6-1-pve, two hosts: observed loaded
+#       (ceph, libceph, rbd, cifs, cifs_md4, smbdirect, nls_ucs2_utils,
+#       netfs, krb5, krb5enc, sunrpc, zfs, spl, dm_multipath, dm_thin_pool,
+#       dm_bufio, dm_bio_prison, dm_persistent_data, raid6_pq, xor,
+#       nvme_fabrics, nvme_auth, nvme_keyring, kvm, kvm_amd, ccp, irqbypass,
+#       vhost, vhost_net, vhost_iotlb, veth, binfmt_misc, vxlan, wireguard,
+#       bonding, dummy, udp_tunnel, ip6_udp_tunnel, sch_fq_codel, sctp,
+#       softdog, ib_core, ib_cm, iw_cm, rdma_cm).
+#     - XCP-ng 8.3.0 dom0, kernel 4.19.0+1: observed loaded (openvswitch,
+#       nsh, 8021q, garp, mrp, stp, llc, dm_multipath, all four scsi_dh_*,
+#       bnx2fc, fcoe, libfc, libfcoe, cnic, scsi_transport_fc, sunrpc, uio,
+#       sg) and per-backend load closure measured by loading each backend
+#       and diffing /proc/modules.
+#     - The rest are dependency closure from `modinfo -F depends` on those
+#       two kernels: iommufd under vfio, netfs/fscache/grace/lockd under
+#       nfs, tunnel4/tunnel6 under sit and ip6_tunnel, nsh+psample under
+#       openvswitch, lru_cache under drbd, uio under target_core_user,
+#       nvme_keyring under nvme_tcp, raid_class under mpt3sas, nvme_fc
+#       under qla2xxx, nvmet_fc under lpfc, and the async_* family under
+#       raid456.
+#
+#   Cross-platform names are deliberately kept in one profile: a name that
+#   does not exist in the running kernel's module tree can never appear in
+#   the blacklist, because the blacklist is `universe - keep` and the
+#   universe is the module tree. So the Xen backends (modular on Debian,
+#   compiled in on XCP-ng), nvme_tcp and vfio_pci (absent on 4.19), and
+#   the fscache/netfs split between the two kernels are all inert on the
+#   platform that does not have them.
+#
+#   Two entries are a conscious widening of the threat model, both chosen
+#   deliberately (see docs/DEFENSE-IN-DEPTH.md):
+#     - Network filesystems (ceph, cifs, nfs*): excluded from every other
+#       baseline as a top unprivileged-to-root class. On a hypervisor they
+#       are the machine's purpose.
+#     - sctp: also on that exclusion list, kept here because corosync-knet
+#       can be configured with an SCTP transport, and a node locked down
+#       before corosync starts would otherwise lose cluster transport.
+#   FC/SAS HBA drivers are included at operator request for SAN-attached
+#   fleets, even though a present HBA is already bound (and therefore
+#   loaded) at boot.
+BASELINE_HYPERVISOR="$BASELINE_FIREWALL \
+    kvm kvm_intel kvm_amd irqbypass ccp vhost vhost_net vhost_scsi \
+   vhost_vsock vhost_iotlb vsock vmw_vsock_virtio_transport_common tun tap \
+   macvlan macvtap vfio vfio_pci vfio_pci_core vfio_iommu_type1 iommufd \
+   veth \
+    xen_blkback xen_netback xen_gntdev xen_gntalloc xen_evtchn xen_privcmd \
+   xen_pciback \
+    bridge br_netfilter 8021q garp mrp stp llc bonding dummy ifb vrf \
+   openvswitch nsh psample vxlan geneve gre ip_gre ip6_gre ip_tunnel \
+   ip6_tunnel tunnel4 tunnel6 sit udp_tunnel ip6_udp_tunnel wireguard \
+   libcurve25519 libchacha20poly1305 sch_htb sch_tbf sch_fq_codel sch_prio \
+   sch_ingress sctp \
+    ceph libceph rbd dns_resolver netfs fscache \
+    iscsi_tcp libiscsi libiscsi_tcp scsi_transport_iscsi target_core_mod \
+   target_core_iblock target_core_file target_core_user iscsi_target_mod \
+   uio \
+    nfs nfsv3 nfsv4 nfs_acl lockd grace sunrpc auth_rpcgss \
+   rpcsec_gss_krb5 nfsd \
+    cifs cifs_md4 smbdirect nls_ucs2_utils asn1_decoder oid_registry ccm \
+   krb5 krb5enc \
+    zfs spl zcommon znvpair zunicode zavl zlua icp zzstd \
+    drbd lru_cache fuse nbd \
+    dm_multipath dm_round_robin dm_service_time dm_queue_length \
+   scsi_dh_alua scsi_dh_rdac scsi_dh_emc scsi_dh_hp_sw \
+    dm_thin_pool dm_bufio dm_bio_prison dm_persistent_data dm_snapshot \
+   dm_raid dm_log dm_region_hash \
+    md_mod raid0 raid1 raid10 raid456 linear raid6_pq xor async_tx \
+   async_memcpy async_pq async_raid6_recov async_xor \
+    nvme_fabrics nvme_tcp nvme_rdma nvme_auth nvme_keyring nvmet nvmet_tcp \
+    ib_core ib_cm iw_cm rdma_cm ib_uverbs rdma_ucm \
+    qla2xxx lpfc bnx2fc fcoe libfc libfcoe cnic nvme_fc nvmet_fc \
+   scsi_transport_fc scsi_transport_sas mpt3sas megaraid_sas mpi3mr \
+   smartpqi hpsa aacraid raid_class enclosure ses sg \
+    softdog ipmi_watchdog ipmi_si ipmi_devintf ipmi_msghandler "
+
 # --- Baseline-addition policy (in effect since v1.3.4) ---
 #
 # Modules join a baseline only when there is observed operator pain in
@@ -322,7 +416,7 @@ usage() {
     printf 'Usage: modulejail [OPTIONS]\n'
     printf '\n'
     printf 'Options:\n'
-    printf '  -p, --profile {minimal|conservative|desktop|firewall|none}\n'
+    printf '  -p, --profile {minimal|conservative|desktop|firewall|hypervisor|none}\n'
     printf '                    Built-in baseline profile (default: conservative)\n'
     printf '  -o, --output PATH Output path for the generated blacklist file\n'
     printf '                    (default: /etc/modprobe.d/modulejail-blacklist.conf)\n'
@@ -432,6 +526,10 @@ usage() {
     printf '  firewall      Conservative + the netfilter toolkit (iptables/\n'
     printf '                nftables/ipset/IPVS/ebtables match, target, and\n'
     printf '                helper modules) for firewall/router/gateway hosts\n'
+    printf '  hypervisor    Firewall + virtualization, SDN, and storage-backend\n'
+    printf '                modules (KVM/Xen, bridges/bonds/VLAN/VXLAN/OVS,\n'
+    printf '                Ceph/iSCSI/NFS/SMB/ZFS/DRBD/multipath/NVMe-oF) for\n'
+    printf '                Proxmox VE, XCP-ng, and other virtualization hosts\n'
     printf '  none          No built-in baseline; only currently-loaded modules\n'
     printf '                and any --whitelist-file entries are preserved.\n'
     printf '                Recommended only with an explicit --whitelist-file.\n'
@@ -1260,8 +1358,8 @@ fi
 
 # --- Validate profile ---
 case "$profile" in
-    minimal|conservative|desktop|firewall|none) ;;
-    *) printf 'modulejail: error: unknown profile: %s (expected minimal, conservative, desktop, firewall, none)\n' "$profile" >&2; exit $EX_USAGE ;;
+    minimal|conservative|desktop|firewall|hypervisor|none) ;;
+    *) printf 'modulejail: error: unknown profile: %s (expected minimal, conservative, desktop, firewall, hypervisor, none)\n' "$profile" >&2; exit $EX_USAGE ;;
 esac
 
 # --- Reject contradictory whitelist-file flags ---
@@ -1699,6 +1797,7 @@ list_baseline() {
         conservative) list=$BASELINE_CONSERVATIVE ;;
         desktop)      list=$BASELINE_DESKTOP ;;
         firewall)     list=$BASELINE_FIREWALL ;;
+        hypervisor)   list=$BASELINE_HYPERVISOR ;;
     esac
     # intentional word-splitting: BASELINE_* are POSIX space-separated lists, not bash arrays
     # shellcheck disable=SC2086

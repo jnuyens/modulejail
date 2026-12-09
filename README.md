@@ -456,7 +456,7 @@ modules are never blacklisted regardless of the running profile.
 
 ## Profiles
 
-ModuleJail ships four built-in baseline profiles. The selected profile
+ModuleJail ships five built-in baseline profiles. The selected profile
 determines which modules are always preserved regardless of loaded state.
 
 ```sh
@@ -465,6 +465,7 @@ sudo sh modulejail -p conservative
 sudo sh modulejail -p minimal
 sudo sh modulejail -p desktop
 sudo sh modulejail -p firewall
+sudo sh modulejail -p hypervisor
 ```
 
 Profile descriptions (from `--help`):
@@ -475,6 +476,9 @@ Profile descriptions (from `--help`):
   desktop       Conservative + WiFi, Bluetooth, audio, video drivers
   firewall      Conservative + the netfilter toolkit (iptables/nftables/
                 ipset/IPVS/ebtables match, target, and helper modules)
+  hypervisor    Firewall + virtualization, SDN, and storage-backend modules
+                (KVM/Xen, bridges/bonds/VLAN/VXLAN/OVS, Ceph/iSCSI/NFS/
+                SMB/ZFS/DRBD/multipath/NVMe-oF)
 ```
 
 `conservative` is the right choice for virtualised or bare-metal server
@@ -482,8 +486,10 @@ Linux. `desktop` is for laptops and workstations where WiFi, Bluetooth,
 audio, video drivers, and SD card readers (`mmc_core` / `mmc_block`,
 added v1.4 after [#16](https://github.com/jnuyens/modulejail/issues/16))
 must be preserved. `firewall` is for firewall, router, and gateway hosts
-(see below). `minimal` is for environments where you have full control
-over which drivers are loaded and want the smallest possible baseline.
+(see below). `hypervisor` is for virtualization hosts: Proxmox VE,
+XCP-ng, and Debian/Ubuntu-based Xen or plain KVM hosts (see below).
+`minimal` is for environments where you have full control over which
+drivers are loaded and want the smallest possible baseline.
 
 ### The firewall profile
 
@@ -513,12 +519,63 @@ ships ready-made at
 sudo sh modulejail -p desktop --whitelist-file examples/whitelist-firewall.conf
 ```
 
+### The hypervisor profile
+
+A hypervisor's storage and network backends load on *configuration*, not
+at boot. A Proxmox node with no iSCSI storage defined today has no
+`iscsi_tcp` loaded, so `-p conservative` blacklists it. The day an
+operator adds an iSCSI target in the GUI, the SR attach fails. The same
+applies to an NFS or SMB share, a new Ceph pool, a VXLAN or EVPN zone, a
+VM started with PCI passthrough, and a multipath path selector on a SAN
+host. The keep-set has to cover what the platform *can* be configured to
+use, which is what a profile is for.
+
+`-p hypervisor` is firewall plus 180 virtualization, SDN and storage
+names (484 total). It inherits `firewall` rather than `conservative`
+because both platforms do packet filtering as part of the job: Proxmox's
+firewall and SDN drive nftables/iptables/ebtables/ipset, and XCP-ng's
+stock dom0 loads `ip_tables`, `iptable_filter`, `ipt_REJECT`,
+`xt_conntrack`, `xt_multiport`, `nf_conntrack` and `nf_nat`. So the
+[#16](https://github.com/jnuyens/modulejail/issues/16) autoload-on-first-rule
+problem applies here in full.
+
+Measured on real hosts rather than assembled from documentation: Proxmox
+VE 9.3.1 (kernel 7.3.6-1-pve, two hosts) and an XCP-ng 8.3.0 dom0
+(kernel 4.19.0+1), with the per-backend dependency closure taken by
+loading each backend and diffing `/proc/modules`. On both platforms
+`-p conservative` blacklists 15 of 19 probed backends and
+`-p hypervisor` blacklists none of them.
+
+One profile covers both platforms because a name that does not exist in
+the running kernel's module tree can never appear in the blacklist: the
+blacklist is `universe - keep`, and the universe is the module tree. So
+the Xen backends (modular on Debian, compiled into XCP-ng's kernel),
+`nvme_tcp` and `vfio_pci` (absent on 4.19), and the `fscache` / `netfs`
+split between the two kernels are each inert on the platform that lacks
+them.
+
+Two entries widen the threat model on purpose, and both are listed in
+*Categories deliberately NOT in any baseline* below:
+
+- **Network filesystems** (`ceph`, `cifs`, `nfs*`). Excluded everywhere
+  else as a leading unprivileged-to-root class. On a hypervisor they are
+  the machine's purpose.
+- **`sctp`**. Also on that list, kept here because corosync-knet can be
+  configured with an SCTP transport, and a node locked down before
+  corosync starts would otherwise lose cluster transport.
+
+If you would rather not accept those two on your hypervisors, use
+`-p firewall` with a whitelist file holding only the backends you
+actually run.
+
 ### Categories deliberately NOT in any baseline
 
 The full list lives as a comment block inside the script itself, just
-below the `BASELINE_DESKTOP` definition. Notable categories that
-**all three profiles** treat as blacklisted-by-default on hosts that
-are not actively using them:
+below the `BASELINE_HYPERVISOR` definition. Notable categories that
+**minimal, conservative, desktop and firewall** treat as
+blacklisted-by-default on hosts that are not actively using them. The
+`hypervisor` profile deliberately keeps two of them, the network
+filesystems and `sctp`, for the reasons given above:
 
 - **Network filesystems**: `cifs`, `nfs`, `nfsv3`, `nfsv4`, `ceph`,
   `fuse`, `9p`. Reachable via `mount(2)` with the matching fstype.

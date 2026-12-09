@@ -7,7 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.4] - 2026-12-09
+
 ### Added
+
+- **New `hypervisor` baseline profile** for virtualization hosts: Proxmox
+  VE, XCP-ng, and Debian or Ubuntu based Xen and plain KVM hosts. Firewall
+  plus 180 virtualization, SDN and storage-backend names, 484 in total.
+  Covers KVM, vhost and VFIO passthrough, the Xen dom0 backends, bridges,
+  bonds, VLAN, VRF, Open vSwitch, VXLAN, GENEVE and GRE tunnels,
+  WireGuard, traffic-shaping qdiscs, and the storage backends a hypervisor
+  can be configured to use: Ceph and RBD, the iSCSI initiator and the LIO
+  target, NFS, SMB, ZFS, DRBD, FUSE, multipath with its path selectors and
+  SCSI device handlers, device-mapper thin provisioning, md RAID, NVMe over
+  fabrics, the RDMA stack, FC and SAS HBAs, and watchdog plus IPMI for HA
+  fencing.
+
+  The problem it solves: a hypervisor's backends load on *configuration*,
+  not at boot. A Proxmox node with no iSCSI storage defined has no
+  `iscsi_tcp` loaded, so `-p conservative` blacklists it, and the SR
+  attach fails the day an operator adds an iSCSI target in the GUI. The
+  same holds for an NFS or SMB share, a new Ceph pool, a VXLAN or EVPN
+  zone, and a VM started with PCI passthrough.
+
+  It inherits `firewall` rather than `conservative` because both platforms
+  do packet filtering as part of the job: Proxmox's firewall and SDN drive
+  nftables/iptables/ebtables/ipset, and XCP-ng's stock dom0 loads
+  `ip_tables`, `iptable_filter`, `ipt_REJECT`, `xt_conntrack`,
+  `xt_multiport`, `nf_conntrack` and `nf_nat`. So issue #16's
+  autoload-on-first-rule problem applies to hypervisors in full.
+
+  Measured on real hosts rather than assembled from documentation: Proxmox
+  VE 9.3.1 (kernel 7.3.6-1-pve, two hosts) and an XCP-ng 8.3.0 dom0
+  (kernel 4.19.0+1), with each backend's dependency closure taken by
+  loading it and diffing `/proc/modules`. That caught names a reading of
+  the docs would have missed, among them `iommufd` under vfio, `grace`
+  under nfs, `tunnel4`/`tunnel6` under sit and ip6_tunnel, `psample` under
+  openvswitch, `lru_cache` under drbd, `uio` under target_core_user,
+  `nvme_keyring` under nvme_tcp, and the `async_*` family under raid456.
+  On both platforms `-p conservative` blacklists 15 of 19 probed backends
+  and `-p hypervisor` blacklists none.
+
+  One profile serves both platforms because a name absent from the running
+  kernel's module tree can never appear in the blacklist: the blacklist is
+  `universe - keep` and the universe is the module tree. The Xen backends
+  (modular on Debian, compiled into XCP-ng's kernel), `nvme_tcp` and
+  `vfio_pci` (absent on 4.19), and the `fscache` / `netfs` split between
+  the two kernels are each inert on the platform that lacks them.
+
+  Two entries widen the threat model on purpose and are documented as such
+  in `docs/DEFENSE-IN-DEPTH.md`: the network filesystems (`ceph`, `cifs`,
+  `nfs*`), excluded from every other baseline as a leading
+  unprivileged-to-root class but a hypervisor's whole purpose, and `sctp`,
+  kept because corosync-knet can be configured with an SCTP transport and
+  a node locked down before corosync starts would otherwise lose cluster
+  transport. Operators who do not accept those should use `-p firewall`
+  with a whitelist file naming only the backends they run.
+
+  Fixtures: `hypervisor-profile-keeps-storage-backends.sh` and
+  `hypervisor-profile-keeps-sdn-virt-and-netfilter.sh`, each with a
+  `conservative` control arm so the keep is always proving something.
 
 - **`-o -` writes the blacklist to stdout and touches no files**
   (asked for in GitHub issue #34). Intended for configuration management
@@ -43,6 +102,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **modulejail(8) listed the profiles as
+  `{minimal|conservative|desktop|none}`** in both the OPTIONS synopsis and
+  the `--output-format` schema block, omitting `firewall`, which shipped
+  in v1.6.1. Both now list all five.
+- **The three `--install-initramfs-hook --dry-run` fixtures failed on any
+  host that already had a modulejail hook installed.** They asserted the
+  hook file was absent rather than unchanged, so a packaged install (the
+  `.rpm` ships the dracut module, the `.deb` postinst creates the
+  initramfs-tools hook) made them fail even though the dry run had
+  correctly written nothing. They now compare a `sha256sum` of the
+  sentinel path before and after, which is what the cases were always
+  meant to test. Reported in the RPM `%check` work in PR #37, which had
+  to exclude the dracut case because of it.
 - **The update-check notices now print to stderr** (GitHub issue #34).
   The three "a newer release is available" lines went to stdout, while the
   sibling "no curl/wget in PATH" notice in the same function already used

@@ -263,6 +263,38 @@ at snapshot time, so a GPU host keeps its GPU driver and needs the kernel
 update like any other host. And `nouveau` and `amdgpu` are in the
 `desktop` profile's baseline, so `-p desktop` keeps them by design.
 
+### What the hypervisor profile deliberately gives up
+
+The tiers above treat the network filesystems (Tier 2) and the legacy
+socket families (Tier 1) as blacklist-by-default classes, and for a
+general-purpose server that is right. The `hypervisor` profile, added in
+v1.6.4 for Proxmox VE, XCP-ng and Debian-based Xen or KVM hosts, keeps
+two of them on purpose. This is a narrowing of the protection, so it is
+written down rather than buried in an array:
+
+- **Network filesystems** (`ceph`, `libceph`, `rbd`, `cifs`, `nfs`,
+  `nfsv3`, `nfsv4`, `fuse`). On a hypervisor these are how the machine
+  reaches its storage, and they load when an operator defines a storage
+  backend, not at boot. Blacklisting them means the next storage
+  definition fails instead. The CIFSwitch `cifs.upcall` chain described
+  in Tier 2 therefore remains reachable on a host locked down with
+  `-p hypervisor`.
+- **`sctp`**. Kept because corosync-knet can be configured with an SCTP
+  transport, so a cluster node locked down before corosync started would
+  otherwise lose cluster transport. The Tier 1 exposure
+  (`socket(AF_INET, SOCK_RAW, IPPROTO_SCTP)` by any unprivileged user,
+  CVE-2025-40331) applies in full on such a host.
+
+An operator who does not accept those two should use `-p firewall` plus
+a whitelist file naming only the backends actually in use. That is the
+same trade the `desktop` profile makes for `nouveau` and `amdgpu`: a
+profile keeps what its target audience cannot run without.
+
+The FC and SAS HBA drivers in the same profile are a different case. They
+bind to physical hardware, so on any host that has the card they are
+already loaded and would be kept anyway; they are in the baseline so that
+adding an HBA or changing a SAN path does not require a rerun.
+
 ---
 
 ## Where ModuleJail's policy applies (and where it does not)

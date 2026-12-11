@@ -206,6 +206,26 @@ line on stderr noting the choice). Pass
 .B \-\-no\-whitelist\-file
 to skip the default for one run.
 Available since v1.2.
+.IP
+A whitelist left in
+.I /etc/modprobe.d/
+instead is never read:
+.BR modprobe.d (5)
+holds directives, not module names, so a file of bare names there does
+nothing but make kmod log
+.B "ignoring bad line"
+on every boot. Since v1.6.5, when no whitelist is in effect at all,
+.B modulejail
+looks for that mistake and prints a
+.B warning:
+naming the file and the move that fixes it. The check requires all three
+of: no whitelist in effect, a filename containing
+.IR whitelist ,
+and at least one bare module name inside, so a legitimately named
+.I modprobe.d
+file does not trip it.
+.B \-\-no\-whitelist\-file
+silences it.
 .TP
 .BR \-\-no\-whitelist\-file
 Skip the default whitelist file even if
@@ -990,6 +1010,13 @@ Path to read the loaded-module list from (default:
 Kernel version string used to locate the module tree (default:
 .BR uname \ -r ).
 .B Test-only plumbing.
+.TP
+.B MODULEJAIL_MODPROBE_D
+Directory searched for a misplaced whitelist (default:
+.IR /etc/modprobe.d ).
+.B Test-only plumbing
+that lets the host-local case exercise the warning against a synthetic
+directory instead of the real one. End-user operators leave this unset.
 
 .SH FILES
 .TP

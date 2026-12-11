@@ -1426,6 +1426,36 @@ if [ -z "$WHITELIST_FILE" ] && [ -z "$NO_WHITELIST_FILE" ] && [ -e "$DEFAULT_WHI
     fi
 fi
 
+# --- Misplaced-whitelist warning (Issue #35) ---
+# The trap: a site whitelist written into /etc/modprobe.d/ instead of
+# /etc/modulejail/whitelist.conf. modulejail never reads it, so the run
+# looks completely normal while blacklisting every name the operator
+# asked to keep, and kmod logs "ignoring bad line" for each bare module
+# name on every boot, because a bare name is not a modprobe directive.
+# Reported by richarddribeiro (#35) after a fortnight of blocked modules.
+#
+# Three conditions, so this cannot cry wolf:
+#   - no whitelist is in effect at all (no flag, no default file), and
+#   - the file is named like a whitelist, and
+#   - it holds at least one bare module name, which a real modprobe.d
+#     file never does (those carry install/blacklist/options/alias).
+# --no-whitelist-file silences it, since that states the omission is
+# deliberate. Not gated on --quiet: this reports that the operator's
+# stated intent is being dropped on the floor.
+MODPROBE_D="${MODULEJAIL_MODPROBE_D:-/etc/modprobe.d}"
+if [ -z "$WHITELIST_FILE" ] && [ -z "$NO_WHITELIST_FILE" ]; then
+    for _mj_wl_cand in "$MODPROBE_D"/*whitelist*.conf; do
+        [ -f "$_mj_wl_cand" ] && [ -r "$_mj_wl_cand" ] || continue
+        grep -qE '^[a-zA-Z0-9_-]+$' "$_mj_wl_cand" 2>/dev/null || continue
+        printf 'modulejail: warning: %s holds bare module names, but modulejail only reads %s\n' \
+            "$_mj_wl_cand" "$DEFAULT_WHITELIST_FILE" >&2
+        printf 'modulejail: warning: nothing in it is being kept; move it with: sudo mkdir -p %s && sudo mv %s %s\n' \
+            "$(dirname "$DEFAULT_WHITELIST_FILE")" "$_mj_wl_cand" "$DEFAULT_WHITELIST_FILE" >&2
+        printf 'modulejail: warning: pass --no-whitelist-file if that file is not a modulejail whitelist\n' >&2
+    done
+    unset _mj_wl_cand
+fi
+
 # --- -p none sanity-guard-disabled notice ---
 # The >99% blacklist threshold guard is skipped under -p none (D-Phase5-02).
 # Emit an info: line so fleet log scrapers have a parseable breadcrumb.

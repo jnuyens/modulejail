@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A whitelist left in `/etc/modprobe.d/` is now reported instead of
+  silently ignored** (GitHub Issue #35, reported by @richarddribeiro).
+  modulejail reads `/etc/modulejail/whitelist.conf`; a whitelist written
+  into `/etc/modprobe.d/` is never read, so the run looks completely
+  normal while blacklisting every module the operator asked to keep, and
+  kmod logs `ignoring bad line` for each bare module name on every boot.
+  Nothing on stderr said so, because the default-path `info:` line only
+  appears when the file is found. When no whitelist is in effect at all,
+  modulejail now looks for that mistake and prints a `warning:` naming
+  the file and the `mv` that fixes it.
+
+  Three conditions must hold before it warns, so it cannot cry wolf on a
+  legitimate `modprobe.d` file: no whitelist in effect, a filename
+  containing `whitelist`, and at least one bare module name inside (real
+  directives are `install` / `blacklist` / `options` / `alias`).
+  `--no-whitelist-file` silences it. New `MODULEJAIL_MODPROBE_D`
+  test-only env var points the search at a synthetic directory.
+
 ### Fixed
 
 - **`scripts/release.sh` published a release with a missing package instead

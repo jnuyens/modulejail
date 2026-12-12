@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **RPM builds run the host-local regression suite in `%check`** by
+  default, without network access or a container runtime. `--without tests`
+  disables the suite and its test-only build dependencies. Man-page linting
+  runs when `mandoc` is available and skips otherwise.
+
 - **A whitelist left in `/etc/modprobe.d/` is now reported instead of
   silently ignored** (GitHub Issue #35, reported by @richarddribeiro).
   modulejail reads `/etc/modulejail/whitelist.conf`; a whitelist written

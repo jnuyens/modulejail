@@ -15,7 +15,6 @@ BuildRequires:  curl
 BuildRequires:  diffutils
 BuildRequires:  gawk
 BuildRequires:  jq
-BuildRequires:  mandoc
 %endif
 Requires:       coreutils
 Requires:       findutils

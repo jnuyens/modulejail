@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **RPM builds run the host-local regression suite in `%check`** by
+  default, without network access or a container runtime. `--without tests`
+  disables the suite and its test-only build dependencies. Man-page linting
+  runs when `mandoc` is available and skips otherwise.
+
 - **The generated file now records which whitelist it read** (GitHub
   Issue #35, reported by @richarddribeiro). A new `# whitelist:` header
   line gives the path and the number of names contributed, or `none`:

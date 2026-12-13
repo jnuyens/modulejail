@@ -9,23 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **A whitelist left in `/etc/modprobe.d/` is now reported instead of
-  silently ignored** (GitHub Issue #35, reported by @richarddribeiro).
-  modulejail reads `/etc/modulejail/whitelist.conf`; a whitelist written
-  into `/etc/modprobe.d/` is never read, so the run looks completely
-  normal while blacklisting every module the operator asked to keep, and
-  kmod logs `ignoring bad line` for each bare module name on every boot.
-  Nothing on stderr said so, because the default-path `info:` line only
-  appears when the file is found. When no whitelist is in effect at all,
-  modulejail now looks for that mistake and prints a `warning:` naming
-  the file and the `mv` that fixes it.
+- **The generated file now records which whitelist it read** (GitHub
+  Issue #35, reported by @richarddribeiro). A new `# whitelist:` header
+  line gives the path and the number of names contributed, or `none`:
 
-  Three conditions must hold before it warns, so it cannot cry wolf on a
-  legitimate `modprobe.d` file: no whitelist in effect, a filename
-  containing `whitelist`, and at least one bare module name inside (real
-  directives are `install` / `blacklist` / `options` / `alias`).
-  `--no-whitelist-file` silences it. New `MODULEJAIL_MODPROBE_D`
-  test-only env var points the search at a synthetic directory.
+  ```
+  # whitelist: /etc/modulejail/whitelist.conf (12 names)
+  # whitelist: none
+  ```
+
+  The reporter's whitelist was at a path modulejail does not read, so it
+  was never applied and every module on it was blacklisted. Nothing in
+  the output said so: the `info: using default whitelist file` line only
+  appears when the file is found, so "no whitelist configured" and "your
+  whitelist is somewhere I do not read" produced identical results. The
+  header answers that question in the artifact itself, which is what an
+  operator inspects when a module they expected to keep is blocked.
+
+  A file that exists but contributes nothing reads as `(0 names)`, which
+  is worth distinguishing from `none`. The header grows from 8 lines to
+  9; the policy content is unchanged, and so is the fingerprint, which
+  has always hashed the whitelist contents.
 
 ### Fixed
 

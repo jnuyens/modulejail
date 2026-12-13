@@ -14,6 +14,7 @@
 #                                  future version touches the fingerprint
 #                                  inputs the body-diff stays clean
 #   # install-line: ...          - new in v1.2, absent in v1.1.4
+#   # whitelist: ...            - new in v1.6.5, absent in v1.1.4
 # All other lines (kernel, profile, disclaimer, every install line) MUST
 # match exactly.
 #
@@ -117,9 +118,9 @@ MODULEJAIL_DEFAULT_WHITELIST_FILE=$CASE_TMP/default-whitelist-absent.conf \
 # match the archived v1.1.4 reference.
 EXPECTED_FILTERED=$CASE_TMP/expected.body
 ACTUAL_FILTERED=$CASE_TMP/actual.body
-grep -v -E '^# modulejail |^# fingerprint:|^# install-line:|^# invocation:' \
+grep -v -E '^# modulejail |^# whitelist:|^# fingerprint:|^# install-line:|^# invocation:' \
     "$FIXTURE_DIR/expected-blacklist.conf" > "$EXPECTED_FILTERED"
-grep -v -E '^# modulejail |^# fingerprint:|^# install-line:|^# invocation:' \
+grep -v -E '^# modulejail |^# whitelist:|^# fingerprint:|^# install-line:|^# invocation:' \
     "$ACTUAL" > "$ACTUAL_FILTERED"
 
 if ! diff -u "$EXPECTED_FILTERED" "$ACTUAL_FILTERED" > "$CASE_TMP/diff.out"; then

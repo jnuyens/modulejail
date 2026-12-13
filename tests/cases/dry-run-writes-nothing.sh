@@ -1,6 +1,6 @@
 #!/bin/sh
 # Case: --dry-run leaves no file at the output path, prints DRY-RUN summary
-# on stdout, and prints the would-be 8-line header block on stderr.
+# on stdout, and prints the would-be 9-line header block on stderr.
 set -eu
 
 CASE_NAME=dry-run-writes-nothing
@@ -28,7 +28,7 @@ fi
 assert_grep '^modulejail: DRY-RUN: would blacklist [0-9]+ of [0-9]+ modules \(profile=[a-z]+\)' \
     "$CASE_TMP/stdout" dry-run-stdout-summary
 
-# stderr must contain all 8 header lines.
+# stderr must contain all 9 header lines.
 assert_grep '^# modulejail' "$CASE_TMP/stderr" dry-run-header-line-1
 assert_grep '^# https://modulejail.com$' "$CASE_TMP/stderr" dry-run-header-line-2
 assert_grep '^# profile:' "$CASE_TMP/stderr" dry-run-header-line-3

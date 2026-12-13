@@ -1426,36 +1426,6 @@ if [ -z "$WHITELIST_FILE" ] && [ -z "$NO_WHITELIST_FILE" ] && [ -e "$DEFAULT_WHI
     fi
 fi
 
-# --- Misplaced-whitelist warning (Issue #35) ---
-# The trap: a site whitelist written into /etc/modprobe.d/ instead of
-# /etc/modulejail/whitelist.conf. modulejail never reads it, so the run
-# looks completely normal while blacklisting every name the operator
-# asked to keep, and kmod logs "ignoring bad line" for each bare module
-# name on every boot, because a bare name is not a modprobe directive.
-# Reported by richarddribeiro (#35) after a fortnight of blocked modules.
-#
-# Three conditions, so this cannot cry wolf:
-#   - no whitelist is in effect at all (no flag, no default file), and
-#   - the file is named like a whitelist, and
-#   - it holds at least one bare module name, which a real modprobe.d
-#     file never does (those carry install/blacklist/options/alias).
-# --no-whitelist-file silences it, since that states the omission is
-# deliberate. Not gated on --quiet: this reports that the operator's
-# stated intent is being dropped on the floor.
-MODPROBE_D="${MODULEJAIL_MODPROBE_D:-/etc/modprobe.d}"
-if [ -z "$WHITELIST_FILE" ] && [ -z "$NO_WHITELIST_FILE" ]; then
-    for _mj_wl_cand in "$MODPROBE_D"/*whitelist*.conf; do
-        [ -f "$_mj_wl_cand" ] && [ -r "$_mj_wl_cand" ] || continue
-        grep -qE '^[a-zA-Z0-9_-]+$' "$_mj_wl_cand" 2>/dev/null || continue
-        printf 'modulejail: warning: %s holds bare module names, but modulejail only reads %s\n' \
-            "$_mj_wl_cand" "$DEFAULT_WHITELIST_FILE" >&2
-        printf 'modulejail: warning: nothing in it is being kept; move it with: sudo mkdir -p %s && sudo mv %s %s\n' \
-            "$(dirname "$DEFAULT_WHITELIST_FILE")" "$_mj_wl_cand" "$DEFAULT_WHITELIST_FILE" >&2
-        printf 'modulejail: warning: pass --no-whitelist-file if that file is not a modulejail whitelist\n' >&2
-    done
-    unset _mj_wl_cand
-fi
-
 # --- -p none sanity-guard-disabled notice ---
 # The >99% blacklist threshold guard is skipped under -p none (D-Phase5-02).
 # Emit an info: line so fleet log scrapers have a parseable breadcrumb.
@@ -2116,7 +2086,28 @@ emit_nix_install_lines() {
     }' "$1"
 }
 
-# render_blacklist_file: write the 8-line header block followed by all
+# describe_whitelist: one line for the header saying what external
+# whitelist shaped this file, if any (Issue #35).
+#
+# The reporter of #35 had written a whitelist to a path modulejail does
+# not read. Every run blacklisted the modules on it, and nothing in the
+# output said so: the "using default whitelist file" info line only
+# appears when the file IS found, so absence and misconfiguration looked
+# identical. The generated file now records which it was, in the file
+# the operator inspects when they ask whether their whitelist applied.
+#
+# This reports modulejail's own state. It does not search for the file
+# anywhere else; where the operator put it is not this tool's to guess.
+describe_whitelist() {
+    if [ -z "$WHITELIST_FILE" ]; then
+        printf 'none'
+        return 0
+    fi
+    _dw_n=$(wc -l < "$workdir/whitelist-file.txt" 2>/dev/null || echo 0)
+    printf '%s (%d names)' "$WHITELIST_FILE" "$_dw_n"
+}
+
+# render_blacklist_file: write the 9-line header block followed by all
 # install directives to stdout. Callers redirect stdout to the desired
 # destination (a tempfile for the real-write path, stderr for dry-run).
 # Using a single function for both paths removes the duplication that
@@ -2160,6 +2151,7 @@ render_blacklist_file() {
         printf '# modulejail %s\n' "$VERSION"
         printf '# https://modulejail.com\n'
         printf '# profile: %s\n' "$profile"
+        printf '# whitelist: %s\n' "$(describe_whitelist)"
         printf '# kernel: %s\n' "$_kver"
         printf '# fingerprint: sha256:%s\n' "$fingerprint"
         if [ "$WARN_ONLY" -eq 1 ]; then
@@ -2379,7 +2371,7 @@ else
         exit $EX_CANTCREAT
     }
 
-    # Write 8-line header + one install line per blacklisted module via
+    # Write 9-line header + one install line per blacklisted module via
     # render_blacklist_file, which uses the same code path as --dry-run.
     # The install line takes one of two forms depending on the generation-time
     # logger detection (see USE_LOGGER above); emit_install_line picks the right

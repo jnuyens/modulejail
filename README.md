@@ -656,11 +656,18 @@ To skip the default for a single run (e.g. during recovery), pass
 `--no-whitelist-file`. To use a different location, pass
 `--whitelist-file PATH`.
 
+Since v1.6.5, the generated file records which whitelist it read in its
+header, so you can answer "did mine apply?" by looking at the result:
+
+```
+# whitelist: /etc/modulejail/whitelist.conf (12 names)
+# whitelist: none
+```
+
 **Do not put the whitelist in `/etc/modprobe.d/`.** That directory holds
 modprobe directives, not module names, so ModuleJail never reads a
-whitelist there and kmod logs `ignoring bad line` for every name in it on
-each boot. Since v1.6.5, a run with no whitelist in effect looks for that
-mistake and warns, naming the file and the move that fixes it.
+whitelist there, and kmod logs `ignoring bad line` for every name in it
+on each boot. The header will say `none`.
 
 File format:
 

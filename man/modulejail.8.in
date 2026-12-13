@@ -207,25 +207,20 @@ line on stderr noting the choice). Pass
 to skip the default for one run.
 Available since v1.2.
 .IP
-A whitelist left in
+Whichever way the whitelist is supplied, the generated file records it
+in its
+.B "# whitelist:"
+header line (since v1.6.5), so a run that read no whitelist is
+distinguishable from one that did without re-running anything. A
+whitelist written into
 .I /etc/modprobe.d/
-instead is never read:
+is not read at all:
 .BR modprobe.d (5)
 holds directives, not module names, so a file of bare names there does
 nothing but make kmod log
 .B "ignoring bad line"
-on every boot. Since v1.6.5, when no whitelist is in effect at all,
-.B modulejail
-looks for that mistake and prints a
-.B warning:
-naming the file and the move that fixes it. The check requires all three
-of: no whitelist in effect, a filename containing
-.IR whitelist ,
-and at least one bare module name inside, so a legitimately named
-.I modprobe.d
-file does not trip it.
-.B \-\-no\-whitelist\-file
-silences it.
+on every boot, and the header will say
+.BR none .
 .TP
 .BR \-\-no\-whitelist\-file
 Skip the default whitelist file even if
@@ -253,7 +248,7 @@ Simulate the full pipeline without writing any file. Prints a one-line
 .B DRY-RUN: would blacklist
 summary to stdout (or a JSON/logfmt object when
 .B \-\-output\-format
-is set). Prints the would-be 8-line header block plus the full set of
+is set). Prints the would-be 9-line header block plus the full set of
 would-be
 .B install
 directives to stderr (unless
@@ -790,11 +785,11 @@ to produce the blacklist, and can be copied and pasted into the terminal
 for reproducible results.
 
 .SH HEADER FIELDS
-The generated blacklist file carries an 8-line
+The generated blacklist file carries a 9-line
 .B #
 -prefixed header documenting the tool version, repository, generation
-profile, host kernel, fingerprint, install-line form, invocation, and
-a do-not-edit-by-hand disclaimer.
+profile, external whitelist, host kernel, fingerprint, install-line
+form, invocation, and a do-not-edit-by-hand disclaimer.
 .TP
 .B "# modulejail VERSION"
 Tool name and version that produced the file.
@@ -811,6 +806,24 @@ The profile name passed to
 (or
 .B conservative
 when the default was used).
+.TP
+.B "# whitelist: PATH (N names)"
+The external whitelist file this run read, and how many module names it
+contributed, or
+.B none
+when no whitelist was in effect (no
+.B \-\-whitelist\-file
+.IR path ,
+no
+.I /etc/modulejail/whitelist.conf
+and no
+.BR \-\-no\-whitelist\-file ).
+A file that exists but is entirely comments reads as
+.BR "(0 names)" ,
+which distinguishes it from no file at all. Added in v1.6.5, after
+GitHub Issue #35: a whitelist written to a path modulejail does not read
+produced output identical to having no whitelist, so an operator could
+not tell from the result whether theirs had been applied.
 .TP
 .B "# kernel: KVER"
 The host kernel version string from
@@ -1010,13 +1023,6 @@ Path to read the loaded-module list from (default:
 Kernel version string used to locate the module tree (default:
 .BR uname \ -r ).
 .B Test-only plumbing.
-.TP
-.B MODULEJAIL_MODPROBE_D
-Directory searched for a misplaced whitelist (default:
-.IR /etc/modprobe.d ).
-.B Test-only plumbing
-that lets the host-local case exercise the warning against a synthetic
-directory instead of the real one. End-user operators leave this unset.
 
 .SH FILES
 .TP

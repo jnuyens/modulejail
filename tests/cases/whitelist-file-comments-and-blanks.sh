@@ -39,15 +39,26 @@ OUT_WITHOUT=$CASE_TMP/out-without.conf
 "$MODULEJAIL_BIN" -o "$OUT_WITHOUT" > "$CASE_TMP/stdout-without" 2> "$CASE_TMP/stderr-without" || \
     case_fail "modulejail (no WL) exited $? (expected 0); stderr=$(cat "$CASE_TMP/stderr-without")"
 
-# Both outputs MUST be byte-identical EXCEPT for the invocation header,
-# which legitimately differs because the two runs use different args
-# (--whitelist-file PATH vs no flag). Strip the invocation line before the
-# byte-identity check; the fingerprint, the install-line annotation, and
-# every install body line MUST match - the fingerprint hashes the canonical
-# sorted whitelist content, so a no-op file MUST produce the same
-# fingerprint as no file at all.
-grep -v '^# invocation:' "$OUT_WITH" > "$CASE_TMP/with.body"
-grep -v '^# invocation:' "$OUT_WITHOUT" > "$CASE_TMP/without.body"
+# Two header lines legitimately differ, because the two runs really were
+# invoked differently: "# invocation:" records the argv, and
+# "# whitelist:" records which file was read. A file that was read and
+# contributed nothing is not the same event as no file at all, and
+# "(0 names)" is worth saying out loud - it is what a whitelist that is
+# entirely commented out looks like.
+#
+# Everything that describes the POLICY must still match byte for byte:
+# the fingerprint, the install-line annotation, and every install body
+# line. The fingerprint hashes the sorted whitelist content, so a no-op
+# file MUST produce the same fingerprint as no file at all.
+grep -v -E '^# invocation:|^# whitelist:' "$OUT_WITH" > "$CASE_TMP/with.body"
+grep -v -E '^# invocation:|^# whitelist:' "$OUT_WITHOUT" > "$CASE_TMP/without.body"
 assert_cmp "$CASE_TMP/with.body" "$CASE_TMP/without.body"
+
+# Pin the two header lines that were stripped, so this case still fails
+# if the distinction they carry is dropped or garbled.
+assert_grep '^# whitelist: .*/whitelist\.txt \(0 names\)$' \
+    "$OUT_WITH" with-records-the-file-and-zero-names
+assert_grep '^# whitelist: none$' \
+    "$OUT_WITHOUT" without-records-none
 
 case_pass

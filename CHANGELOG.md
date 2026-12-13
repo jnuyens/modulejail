@@ -29,7 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A file that exists but contributes nothing reads as `(0 names)`, which
   is worth distinguishing from `none`. The header grows from 8 lines to
   9; the policy content is unchanged, and so is the fingerprint, which
-  has always hashed the whitelist contents.
+  has always hashed the whitelist contents. The field sits below the
+  fingerprint because the container and SSH fixture matrices pin
+  `# modulejail VERSION` at line 1 and `# fingerprint:` at line 5 as a
+  cross-distro stability contract, so later fields go after line 5.
 
 ### Fixed
 

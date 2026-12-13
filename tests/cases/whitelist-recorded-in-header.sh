@@ -68,10 +68,15 @@ assert_grep '^# whitelist: none$' "$CASE_TMP/out4.conf" opt-out-recorded-as-none
 # --- 4. The header stays one line and keeps its place ---------------------
 _n=$(grep -c '^# whitelist:' "$CASE_TMP/out2.conf")
 [ "$_n" -eq 1 ] || case_fail "expected exactly one '# whitelist:' header line, got $_n"
-_after=$(grep -A1 '^# profile:' "$CASE_TMP/out2.conf" | tail -1)
-case "$_after" in
-    '# whitelist: '*) ;;
-    *) case_fail "whitelist header is not directly under '# profile:' (got: $_after)" ;;
-esac
+# The field must stay BELOW line 5. tests/lib/run-in-fixture.sh and
+# tests/run-ssh-hosts.sh pin "# modulejail VERSION" at line 1 and
+# "# fingerprint:" at line 5 across every distro, so a header field
+# inserted above the fingerprint breaks the container matrix. Guard that
+# here too, where it fails in one second instead of in CI.
+_line=$(grep -n '^# whitelist:' "$CASE_TMP/out2.conf" | cut -d: -f1)
+[ "$_line" -gt 5 ] || case_fail "whitelist header at line $_line pushes the fingerprint off line 5"
+assert_grep '^# fingerprint: sha256:[0-9a-f]{64}$' "$CASE_TMP/out2.conf" fingerprint-still-present
+_fp_line=$(grep -n '^# fingerprint:' "$CASE_TMP/out2.conf" | cut -d: -f1)
+[ "$_fp_line" -eq 5 ] || case_fail "fingerprint moved to line $_fp_line (the fixture matrix pins line 5)"
 
 case_pass

@@ -2151,9 +2151,13 @@ render_blacklist_file() {
         printf '# modulejail %s\n' "$VERSION"
         printf '# https://modulejail.com\n'
         printf '# profile: %s\n' "$profile"
-        printf '# whitelist: %s\n' "$(describe_whitelist)"
         printf '# kernel: %s\n' "$_kver"
         printf '# fingerprint: sha256:%s\n' "$fingerprint"
+        # Below the fingerprint on purpose: tests/lib/run-in-fixture.sh and
+        # tests/run-ssh-hosts.sh both pin "# modulejail VERSION" at line 1
+        # and "# fingerprint:" at line 5 as a cross-distro stability
+        # contract. New header fields go after line 5, never before it.
+        printf '# whitelist: %s\n' "$(describe_whitelist)"
         if [ "$WARN_ONLY" -eq 1 ]; then
             if [ "$VERBOSE_LOGGING" -eq 1 ]; then
                 printf '# install-line: logger "would-block:" + ppid/loginuid/pcomm/pexe context + modprobe --ignore-install (WARN-ONLY: module still loads, syslog tag: modulejail, --warn-only --verbose-logging)\n'

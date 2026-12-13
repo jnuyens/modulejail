@@ -84,6 +84,9 @@ grep -v nixos /usr/local/bin/modulejail | grep -qE '/etc/os-release|/etc/lsb-rel
 printf '== [%s] (10) Header shape (version-agnostic) ==\n' "$DISTRO"
 head -6 /tmp/fixture-run1.conf | sed -n '1p' | grep -qE "^# modulejail $SEMVER_RE$"
 head -6 /tmp/fixture-run1.conf | sed -n '5p' | grep -qE '^# fingerprint: sha256:[0-9a-f]{64}$'
+# Matched by pattern rather than line number: lines 1 and 5 are the
+# stability contract, the rest of the header is free to grow.
+grep -qE '^# whitelist: (none|.+ \([0-9]+ names\))$' /tmp/fixture-run1.conf
 
 printf '== [%s] (11) --help documents MODULEJAIL_NO_UPDATE_CHECK ==\n' "$DISTRO"
 /usr/local/bin/modulejail --help | grep -q 'MODULEJAIL_NO_UPDATE_CHECK'

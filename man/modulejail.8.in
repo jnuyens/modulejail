@@ -788,8 +788,10 @@ for reproducible results.
 The generated blacklist file carries a 9-line
 .B #
 -prefixed header documenting the tool version, repository, generation
-profile, external whitelist, host kernel, fingerprint, install-line
-form, invocation, and a do-not-edit-by-hand disclaimer.
+profile, host kernel, fingerprint, external whitelist, install-line
+form, invocation, and a do-not-edit-by-hand disclaimer. Lines 1 and 5
+are a stability contract across distributions and versions, so fields
+added later appear below the fingerprint.
 .TP
 .B "# modulejail VERSION"
 Tool name and version that produced the file.
@@ -806,6 +808,23 @@ The profile name passed to
 (or
 .B conservative
 when the default was used).
+.TP
+.B "# kernel: KVER"
+The host kernel version string from
+.BR "uname -r"
+at the time modulejail ran. This is the same value as the
+.B kernel_version
+field in the JSON and logfmt output (see
+.B OUTPUT FORMATS
+above).
+.TP
+.B "# fingerprint: sha256:HEX"
+A sha256 hash over canonical inputs: sorted loaded-module set, sorted
+baseline, sorted whitelist, profile name, and kernel version. The
+.B sha256:
+prefix identifies the algorithm for human readers; the JSON and logfmt
+.B fingerprint
+field strips this prefix and carries raw hex only.
 .TP
 .B "# whitelist: PATH (N names)"
 The external whitelist file this run read, and how many module names it
@@ -824,23 +843,6 @@ which distinguishes it from no file at all. Added in v1.6.5, after
 GitHub Issue #35: a whitelist written to a path modulejail does not read
 produced output identical to having no whitelist, so an operator could
 not tell from the result whether theirs had been applied.
-.TP
-.B "# kernel: KVER"
-The host kernel version string from
-.BR "uname -r"
-at the time modulejail ran. This is the same value as the
-.B kernel_version
-field in the JSON and logfmt output (see
-.B OUTPUT FORMATS
-above).
-.TP
-.B "# fingerprint: sha256:HEX"
-A sha256 hash over canonical inputs: sorted loaded-module set, sorted
-baseline, sorted whitelist, profile name, and kernel version. The
-.B sha256:
-prefix identifies the algorithm for human readers; the JSON and logfmt
-.B fingerprint
-field strips this prefix and carries raw hex only.
 .TP
 .B "# install-line: FORM"
 Records which install-line body is in use:

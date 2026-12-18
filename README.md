@@ -159,9 +159,11 @@ plain POSIX shell and inspection takes under ten minutes.
 ## Native packages (.deb / .rpm / AUR)
 
 For Debian/Ubuntu and RHEL/Fedora/Rocky hosts, prebuilt packages are attached
-to the GitHub release page. Debian and recent Ubuntu also carry modulejail in
-their own archives (`sudo apt install modulejail`, details
-[below](#debian-and-ubuntu-archives)):
+to the GitHub release page. Several distributions now carry modulejail
+themselves as well: Debian and recent Ubuntu (`sudo apt install modulejail`,
+details [below](#debian-and-ubuntu-archives)), and Fedora and EPEL 9 and 10
+(`sudo dnf install modulejail`, details
+[below](#fedora-rhel-and-epel)):
 
 ```sh
 # Debian / Ubuntu:
@@ -201,13 +203,40 @@ sudo apt install modulejail
 
 Current archive versions and build status:
 <https://tracker.debian.org/pkg/modulejail> (1.6.1-1 in unstable and
-testing, checked 2026-11-10).
+testing, checked 2026-12-19).
 
 Two caveats. Debian 13 (trixie) and Ubuntu 26.04 LTS were frozen before
 the package was accepted, so `apt` will not find it there. And the
 archive version trails upstream, since every release goes through a
 Debian upload and a migration window. If you want the version this
 README documents, use the `.deb` above or the one-liner.
+
+### Fedora, RHEL and EPEL
+
+modulejail is in the official Fedora repositories and in EPEL for 9 and
+10, packaged by [@jmflinuxtx](https://github.com/jmflinuxtx) (Justin M.
+Forbes). On Fedora it installs straight from the distro:
+
+```sh
+sudo dnf install modulejail
+```
+
+On RHEL, Rocky, AlmaLinux and the other EL rebuilds, version 9 or 10,
+enable EPEL first:
+
+```sh
+sudo dnf install epel-release
+sudo dnf install modulejail
+```
+
+Package sources and build status:
+<https://src.fedoraproject.org/rpms/modulejail>.
+
+The same caveat as Debian applies: the distro version trails upstream,
+because every release goes through a Bodhi update and a testing window.
+Checked 2026-12-19, EPEL 9 and EPEL 10 carry 1.6.3 with 1.6.4 in
+testing. If you want the version this README documents, use the `.rpm`
+above or the one-liner.
 
 ### Install on NixOS via flake
 

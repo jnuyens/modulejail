@@ -58,6 +58,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leave those hosts up, and calls it back with `--shutdown-build-hosts`
   once the builds are done so nothing is left running.
 
+### Docs
+
+- **README documents the Fedora and EPEL packages** (reported by
+  [@jmflinuxtx](https://github.com/jmflinuxtx) in PR #37). modulejail is
+  in the official Fedora repositories and in EPEL 9 and 10, so
+  `sudo dnf install modulejail` works on Fedora and on RHEL, Rocky and
+  AlmaLinux 9 and 10 with `epel-release` enabled. The README only ever
+  offered the `.rpm` from the GitHub release page for those hosts. New
+  "Fedora, RHEL and EPEL" section, parallel to the existing Debian and
+  Ubuntu one, with the same caveat that the distro version trails
+  upstream.
+
 ## [1.6.4] - 2026-12-09
 
 ### Added

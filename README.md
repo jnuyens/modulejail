@@ -15,7 +15,7 @@ signed release tarballs, and prebuilt `.deb` / `.rpm` artifacts:
 <https://github.com/jnuyens/modulejail>.
 
 **Talk: ModuleJail at CfgMgmtCamp 2027** in Ghent, Monday 1 February 2027,
-16:50 to 17:15, room B.Con. Threat model, live demo, and fleet rollout:
+16:10 to 16:35, room B.Con. Threat model, live demo, and fleet rollout:
 <https://cfp.cfgmgmtcamp.org/ghent2027/talk/UKMXUX/>.
 
 ## Why?
